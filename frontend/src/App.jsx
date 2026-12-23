@@ -1,122 +1,102 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useState } from 'react'
+import { api, getToken, setToken } from './api'
+import Login from './Login'
+import ReportView from './ReportView'
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const [loggedIn, setLoggedIn] = useState(Boolean(getToken()))
+  const [history, setHistory] = useState([])
+  const [report, setReport] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const logOut = useCallback(() => {
+    setToken(null)
+    setLoggedIn(false)
+    setHistory([])
+    setReport(null)
+    setError('')
+  }, [])
+
+  const run = useCallback(
+    async (action) => {
+      setBusy(true)
+      setError('')
+      try {
+        await action()
+        setHistory(await api('/reports'))
+      } catch (e) {
+        if (e.status === 401) logOut()
+        else setError(e.message)
+      } finally {
+        setBusy(false)
+      }
+    },
+    [logOut],
+  )
+
+  useEffect(() => {
+    if (loggedIn) run(async () => {})
+  }, [loggedIn, run])
+
+  if (!loggedIn) return <Login onLogin={() => setLoggedIn(true)} />
+
+  function upload(event) {
+    const file = event.target.files[0]
+    event.target.value = ''
+    if (!file) return
+    const body = new FormData()
+    body.append('file', file)
+    run(async () => setReport(await api('/reports', { method: 'POST', body })))
+  }
+
+  function remove() {
+    if (!window.confirm(`Delete ${report.filename}? This cannot be undone.`)) return
+    run(async () => {
+      await api(`/reports/${report.id}`, { method: 'DELETE' })
+      setReport(null)
+    })
+  }
 
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
+      <nav className="row">
+        <strong>Medical Report Analyzer</strong>
+        <button className="link" onClick={logOut}>Log out</button>
+      </nav>
+      <div className="layout">
+        <aside>
+          <label className={`upload ${busy ? 'busy' : ''}`}>
+            {busy ? 'Working…' : 'Upload a report'}
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={upload} disabled={busy} />
+          </label>
+          <small>PDF, PNG or JPG, up to 10 MB</small>
+          <h3>Past reports</h3>
+          {history.length === 0 && <p className="note">Reports you upload are listed here.</p>}
           <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
+            {history.map((item) => (
+              <li key={item.id}>
+                <button
+                  className="item"
+                  aria-current={report?.id === item.id}
+                  onClick={() => run(async () => setReport(await api(`/reports/${item.id}`)))}
+                >
+                  {item.filename}
+                  <small>{new Date(item.created_at).toLocaleDateString()}</small>
+                </button>
+              </li>
+            ))}
           </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+        </aside>
+        <main>
+          {error && <p className="error" role="alert">{error}</p>}
+          {report ? (
+            <ReportView report={report} onDelete={remove} />
+          ) : (
+            <p className="empty">Upload a lab report to see its results explained.</p>
+          )}
+        </main>
+      </div>
     </>
   )
 }
-
-export default App

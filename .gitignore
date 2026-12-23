@@ -25,3 +25,6 @@ Thumbs.db
 # Medical/user data
 data/uploads/
 *.pdf
+!.env.example
+*.db
+.pytest_cache/
