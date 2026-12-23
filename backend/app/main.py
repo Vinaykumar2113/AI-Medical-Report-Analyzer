@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -14,6 +14,7 @@ from .config import MAX_UPLOAD_BYTES
 from .db import Base, Report, User, engine, get_db
 from .extract import ExtractionError, extract_text
 from .parser import parse_results
+from .ratelimit import check_login_allowed, clear_failures, record_failure
 from .security import create_token, current_user, hash_password, verify_password
 from .summary import summarize
 
@@ -80,10 +81,14 @@ def register(body: Credentials, db: Session = Depends(get_db)):
 
 
 @app.post("/api/login", response_model=Token)
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == form.username.lower()))
+def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    ip, email = request.client.host if request.client else "", form.username.lower()
+    check_login_allowed(ip, email)
+    user = db.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(form.password, user.password_hash):
+        record_failure(ip, email)
         raise HTTPException(401, "Wrong email or password")
+    clear_failures(ip, email)
     return Token(access_token=create_token(user.id))
 
 

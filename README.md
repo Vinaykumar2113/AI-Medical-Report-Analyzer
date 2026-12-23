@@ -1,8 +1,12 @@
 # AI Medical Report Analyzer
 
+[![CI](https://github.com/Vinaykumar2113/AI-Medical-Report-Analyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/Vinaykumar2113/AI-Medical-Report-Analyzer/actions/workflows/ci.yml)
+
 Upload a lab report as a PDF, scan or photo. The app reads the results, marks those outside the range printed on the report, and explains them in plain language.
 
 > For learning and information only. It is not medical advice, and it can misread a report. Check values against the original and discuss them with a doctor.
+
+![A report with two results outside their range](docs/screenshot.png)
 
 ## Features
 
@@ -63,7 +67,7 @@ Run the tests with `pytest` in `backend`.
 - Expects one test per line, with its range on the same line. Other layouts may be missed.
 - Text results such as "Positive" are not read.
 - Files can be up to 10 MB and 20 pages.
-- There is no login rate limit yet, so add one before hosting it publicly.
+- Five wrong logins block that email and address for 15 minutes. Counts are kept in memory, so they work for one server process.
 
 ## Stack
 

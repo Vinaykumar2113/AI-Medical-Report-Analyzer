@@ -80,6 +80,13 @@ def test_login_rules(client, login):
     assert client.post("/api/register", json={"email": "c@example.com", "password": "short"}).status_code == 422
 
 
+def test_repeated_wrong_logins_are_blocked(client, login):
+    login("guess@example.com")
+    wrong = {"username": "guess@example.com", "password": "wrong"}
+    assert [client.post("/api/login", data=wrong).status_code for _ in range(6)] == [401] * 5 + [429]
+    assert client.post("/api/login", data=wrong | {"password": "correct-horse"}).status_code == 429
+
+
 def test_llm_failure_falls_back_to_rules(client, login, monkeypatch):
     monkeypatch.setattr("app.summary.OPENAI_API_KEY", "invalid")
     monkeypatch.setattr("openai.OpenAI", lambda **_: (_ for _ in ()).throw(RuntimeError("down")))

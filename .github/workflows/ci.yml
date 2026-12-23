@@ -24,3 +24,19 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-only
+      JWT_SECRET: a-secret-used-only-in-the-ci-run
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: Check the page, the API and the database
+        run: |
+          curl --fail --silent --retry 10 --retry-delay 2 --retry-all-errors localhost:8000/api/health
+          curl --fail --silent localhost:8000/ | grep '<div id="root">'
+          curl --fail --silent localhost:8000/api/register -H 'Content-Type: application/json' \
+            -d '{"email": "ci@example.com", "password": "ci-only-password"}' > /dev/null
+      - if: failure()
+        run: docker compose logs
